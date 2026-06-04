@@ -1,0 +1,494 @@
+{
+  "name": "Sistema Facturas",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyHour"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1hDUg-jYFCX8c3VRE7Wak1CBpdV25voxj",
+          "mode": "list",
+          "cachedResultName": "Facturas",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1hDUg-jYFCX8c3VRE7Wak1CBpdV25voxj"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -416,
+        80
+      ],
+      "id": "76e255f7-9102-43d7-be0c-0fda554867cd",
+      "name": "Nuevo Archivo",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "p2l7gIUq2q7dqiaJ",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -192,
+        80
+      ],
+      "id": "4f887271-2e3c-43b8-a09a-67977eac069a",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "9f2e9871-a9c9-4d50-b03a-e8e08c248ef3",
+      "name": "No Operation, do nothing"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -32,
+        240
+      ],
+      "id": "37e3ddc1-0805-462b-b363-475184f54fd3",
+      "name": "Descargar Archivo",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "p2l7gIUq2q7dqiaJ",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "destinationKey": "base64",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        176,
+        240
+      ],
+      "id": "0560b84a-7751-4c35-afe9-98543b4acf17",
+      "name": "Convertir a base64"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "YOUR_GEMINI_API_KEY"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"inlineData\": {\n            \"mimeType\": \"{{ $('Nuevo Archivo').item.json.mimeType }}\",\n            \"data\": \"{{ $json.base64 }}\"\n          }\n        },\n        {\n          \"text\": \"Nuestra empresa es Vystral, destinataria de la factura.\\\\n\\\\nA partir del documento de factura adjunto, extrae y devuelve un JSON que incluya los campos en este orden preciso:\\\\n\\\\n1. Fecha de emisi\\u00f3n: Fecha en formato DD/MM/AAAA (ej. 15/11/2025).\\\\n2. Categor\\u00eda: Una de estas opciones:\\\\n   \\u2022 Costes de IT y Software\\\\n   \\u2022 Telefon\\u00eda y Comunicaciones\\\\n   \\u2022 Material de Oficina\\\\n   \\u2022 Viajes y Alojamiento\\\\n   \\u2022 Marketing y Publicidad\\\\n   \\u2022 Honorarios por Servicios\\\\n   \\u2022 Suscripciones y Membres\\u00edas\\\\n   \\u2022 Formaci\\u00f3n y Educaci\\u00f3n\\\\n   \\u2022 Suministros y Alquileres\\\\n   \\u2022 Servicios Profesionales\\\\n3. Emisor: Nombre de la entidad que figura como emisor en la factura.\\\\n4. Descripci\\u00f3n: Breve descripci\\u00f3n del bien o servicio prestado.\\\\n5. Importe neto (sin IVA): Valor num\\u00e9rico sin s\\u00edmbolo de moneda, con coma como separador decimal (p.ej. \\\\\\\"11,40\\\\\\\").\\\\n6. Tipo de IVA (%): N\\u00famero con coma y sin \\\\\\\"%\\\\\\\" (por ejemplo \\\\\\\"30,0\\\\\\\"). Si no aplica, \\\\\\\"0,0\\\\\\\".\\\\n7. Total con IVA: Suma neta m\\u00e1s IVA, sin s\\u00edmbolos, con coma como separador decimal (p.ej. \\\\\\\"2000,00\\\\\\\").\\\\n8. Moneda: C\\u00f3digo de tres letras en may\\u00fasculas (p.ej. \\\\\\\"EUR\\\\\\\", \\\\\\\"USD\\\\\\\").\\\\n9. Notas: Informaci\\u00f3n adicional o aclaraciones, o \\\\\\\"N/A\\\\\\\" si no corresponde.\\\\n\\\\nRequisitos:\\\\n- Todos los campos deben contener valores; use \\\\\\\"N/A\\\\\\\" si est\\u00e1 vac\\u00edo.\\\\n- Mantener consistencia de formato.\\\\n- Seguir estrictamente el orden indicado.\\\\n\\\\n**ATENCI\\u00d3N:** Dev\\u00e9lveme **solo** el JSON puro, **sin** comillas exteriores ni texto adicional.\\\\n\\\\n**IMPORTANTE**:\\\\n\\u2013 Encapsula el resultado **\\u00fanicamente** en un array JSON, empezando con [ y terminando con ].\\\\n\\u2013 Dev\\u00e9lveme **solo** ese array (con sus llaves y corchetes) y **nada** m\\u00e1s: sin comillas exteriores, sin texto adicional, sin markdown, sin saltos escapados.\"\n        }\n      ]\n    }\n  ],\n  \"generationConfig\": {\n    \"temperature\": 0,\n    \"topK\": 1,\n    \"topP\": 0.95,\n    \"maxOutputTokens\": 2048,\n    \"responseMimeType\": \"application/json\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        240
+      ],
+      "id": "ae3dad38-16d4-4a88-8fa1-8cb40ca3a87b",
+      "name": "Analizar Factura",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "f1a2b3c4-d5e6-7890-abcd-111122223333",
+              "leftValue": "={{ $json.candidates }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        608,
+        240
+      ],
+      "id": "cf02cfa5-9afe-4282-a836-e465d77a1fa5",
+      "name": "¿Gemini OK?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "YOUR_ANTHROPIC_API_KEY"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"claude-opus-4-8\",\n  \"max_tokens\": 2048,\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": [\n        {\n          \"type\": \"{{ $('Nuevo Archivo').item.json.mimeType === 'application/pdf' ? 'document' : 'image' }}\",\n          \"source\": {\n            \"type\": \"base64\",\n            \"media_type\": \"{{ $('Nuevo Archivo').item.json.mimeType }}\",\n            \"data\": \"{{ $('Convertir a base64').item.json.base64 }}\"\n          }\n        },\n        {\n          \"type\": \"text\",\n          \"text\": \"Nuestra empresa es Vystral, destinataria de la factura.\\\\n\\\\nA partir del documento de factura adjunto, extrae y devuelve un JSON que incluya los campos en este orden preciso:\\\\n\\\\n1. Fecha de emisi\\u00f3n: Fecha en formato DD/MM/AAAA (ej. 15/11/2025).\\\\n2. Categor\\u00eda: Una de estas opciones:\\\\n   \\u2022 Costes de IT y Software\\\\n   \\u2022 Telefon\\u00eda y Comunicaciones\\\\n   \\u2022 Material de Oficina\\\\n   \\u2022 Viajes y Alojamiento\\\\n   \\u2022 Marketing y Publicidad\\\\n   \\u2022 Honorarios por Servicios\\\\n   \\u2022 Suscripciones y Membres\\u00edas\\\\n   \\u2022 Formaci\\u00f3n y Educaci\\u00f3n\\\\n   \\u2022 Suministros y Alquileres\\\\n   \\u2022 Servicios Profesionales\\\\n3. Emisor: Nombre de la entidad que figura como emisor en la factura.\\\\n4. Descripci\\u00f3n: Breve descripci\\u00f3n del bien o servicio prestado.\\\\n5. Importe neto (sin IVA): Valor num\\u00e9rico sin s\\u00edmbolo de moneda, con coma como separador decimal (p.ej. \\\\\\\"11,40\\\\\\\").\\\\n6. Tipo de IVA (%): N\\u00famero con coma y sin \\\\\\\"%\\\\\\\" (por ejemplo \\\\\\\"30,0\\\\\\\"). Si no aplica, \\\\\\\"0,0\\\\\\\".\\\\n7. Total con IVA: Suma neta m\\u00e1s IVA, sin s\\u00edmbolos, con coma como separador decimal (p.ej. \\\\\\\"2000,00\\\\\\\").\\\\n8. Moneda: C\\u00f3digo de tres letras en may\\u00fasculas (p.ej. \\\\\\\"EUR\\\\\\\", \\\\\\\"USD\\\\\\\").\\\\n9. Notas: Informaci\\u00f3n adicional o aclaraciones, o \\\\\\\"N/A\\\\\\\" si no corresponde.\\\\n\\\\nRequisitos:\\\\n- Todos los campos deben contener valores; use \\\\\\\"N/A\\\\\\\" si est\\u00e1 vac\\u00edo.\\\\n- Mantener consistencia de formato.\\\\n- Seguir estrictamente el orden indicado.\\\\n\\\\n**ATENCI\\u00d3N:** Dev\\u00e9lveme **solo** el JSON puro, **sin** comillas exteriores ni texto adicional.\\\\n\\\\n**IMPORTANTE**:\\\\n\\u2013 Encapsula el resultado **\\u00fanicamente** en un array JSON, empezando con [ y terminando con ].\\\\n\\u2013 Dev\\u00e9lveme **solo** ese array (con sus llaves y corchetes) y **nada** m\\u00e1s: sin comillas exteriores, sin texto adicional, sin markdown, sin saltos escapados.\"\n        }\n      ]\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        496
+      ],
+      "id": "d63cfbb0-f6eb-4128-bb50-cb7c7ee38c2c",
+      "name": "Analizar Factura (Claude Backup)"
+    },
+    {
+      "parameters": {
+        "jsCode": "const json = $input.item.json;\nlet text;\n\nif (json.candidates && json.candidates[0]) {\n  // Respuesta de Gemini\n  text = json.candidates[0].content.parts[0].text.trim();\n} else if (json.content && json.content[0]) {\n  // Respuesta de Claude\n  text = json.content[0].text.trim();\n} else {\n  throw new Error('No se pudo obtener respuesta de ningún proveedor de IA. Revisa las credenciales.');\n}\n\nconst parsed = JSON.parse(text);\nreturn [{ json: { parsearVariable: parsed } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        240
+      ],
+      "id": "79c6a3c9-c44a-45e4-a1d8-afde0e5b3569",
+      "name": "Procesar Respuesta"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1a4r9JM9E--1nRhOJMIJ1fSrTCjvRaOebVijIrpjD0gk/edit?gid=64251295#gid=64251295",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 64251295,
+          "mode": "list",
+          "cachedResultName": "Hoja 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1a4r9JM9E--1nRhOJMIJ1fSrTCjvRaOebVijIrpjD0gk/edit#gid=64251295"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha de emisión": "={{ $json.parsearVariable[0]['Fecha de emisión'] }}",
+            "Categoría": "={{ $json.parsearVariable[0]['Categoría'] }}",
+            "Emisor": "={{ $json.parsearVariable[0].Emisor }}",
+            "Descripción": "={{ $json.parsearVariable[0]['Descripción'] }}",
+            "Importe Neto (sin IVA)": "={{ $json.parsearVariable[0]['Importe neto (sin IVA)'] }}",
+            "Tipo de IVA (%)": "={{ $json.parsearVariable[0]['Tipo de IVA (%)'] }}",
+            "Total con IVA": "={{ $json.parsearVariable[0]['Total con IVA'] }}",
+            "Moneda": "={{ $json.parsearVariable[0].Moneda }}",
+            "Notas": "={{ $json.parsearVariable[0].Notas }}",
+            "URL": "={{ $('Nuevo Archivo').item.json.webViewLink }}\n"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Fecha de emisión",
+              "displayName": "Fecha de emisión",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Categoría",
+              "displayName": "Categoría",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Emisor",
+              "displayName": "Emisor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Descripción",
+              "displayName": "Descripción",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Importe Neto (sin IVA)",
+              "displayName": "Importe Neto (sin IVA)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Tipo de IVA (%)",
+              "displayName": "Tipo de IVA (%)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Total con IVA",
+              "displayName": "Total con IVA",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Moneda",
+              "displayName": "Moneda",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Notas",
+              "displayName": "Notas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "URL",
+              "displayName": "URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        1072,
+        240
+      ],
+      "id": "fad06398-d46a-4656-8ca1-7c2bea6a9079",
+      "name": "Añadir Datos",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "iTPDit3d88g7JD1a",
+          "name": "Sistema facturas id"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Nuevo Archivo": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Descargar Archivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar Archivo": {
+      "main": [
+        [
+          {
+            "node": "Convertir a base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convertir a base64": {
+      "main": [
+        [
+          {
+            "node": "Analizar Factura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analizar Factura": {
+      "main": [
+        [
+          {
+            "node": "¿Gemini OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Gemini OK?": {
+      "main": [
+        [
+          {
+            "node": "Procesar Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Analizar Factura (Claude Backup)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analizar Factura (Claude Backup)": {
+      "main": [
+        [
+          {
+            "node": "Procesar Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Procesar Respuesta": {
+      "main": [
+        [
+          {
+            "node": "Añadir Datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Añadir Datos": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "10b6fe23-a9ae-43f8-b723-b7fc770e843c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "36167d6a87dcf77e03df59571978c75e2e1b46acaad0451d3583bda45538f0bb"
+  },
+  "nodeGroups": [],
+  "id": "Rwl52hm9v3rdJs9s",
+  "tags": []
+}
